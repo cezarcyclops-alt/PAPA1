@@ -1,0 +1,64 @@
+{% extends 'layout.html' %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2>Admin Dashboard</h2>
+  <a class="btn btn-outline-secondary" href="/export">Export CSV</a>
+</div>
+<div class="row gy-3">
+  <div class="col-lg-8">
+    <div class="card p-3">
+      <h5>Total Sales by Branch</h5>
+      <canvas id="barChart" height="120"></canvas>
+    </div>
+    <div class="card p-3 mt-3">
+      <h5>Overall Time Series</h5>
+      <canvas id="lineChart" height="120"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card p-3">
+      <h6>Time Series by Branch</h6>
+      <select id="branchSelect" class="form-select mb-2"></select>
+      <canvas id="branchLine" height="160"></canvas>
+    </div>
+    <div class="card p-3 mt-3">
+      <h6>Latest Rooms</h6>
+      <div id="rooms"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadSummary(){
+  const res = await fetch('/api/summary');
+  const data = await res.json();
+  const labels = data.map(d=>d.branch_name);
+  const totals = data.map(d=>Number(d.total_sales));
+  const barCtx = document.getElementById('barChart');
+  new Chart(barCtx, { type:'bar', data:{ labels: labels, datasets:[{label:'Total Sales', data:totals}] } });
+
+  const sel = document.getElementById('branchSelect'); sel.innerHTML='';
+  data.forEach(d=>{ const o=document.createElement('option'); o.value=d.branch_id; o.textContent=d.branch_name; sel.appendChild(o); });
+  sel.onchange = ()=>loadBranch(sel.value);
+  if(sel.options.length) loadBranch(sel.value);
+
+  const ts = await fetch('/api/timeseries').then(r=>r.json());
+  const lineCtx = document.getElementById('lineChart');
+  new Chart(lineCtx, { type:'line', data:{ labels:ts.map(x=>x.report_date||x.date), datasets:[{label:'Total', data:ts.map(x=>Number(x.total||x.total_sales))}] } });
+
+  const rooms = await fetch('/api/latest_rooms').then(r=>r.json());
+  let html = '<ul class="list-group list-group-flush">';
+  rooms.forEach(r=> html += `<li class="list-group-item">${r.branch_name}: AM ${r.am_rooms||0} | PM ${r.pm_rooms||0}</li>`);
+  html += '</ul>';
+  document.getElementById('rooms').innerHTML = html;
+}
+async function loadBranch(id){
+  const data = await fetch('/api/timeseries?branch_id='+id).then(r=>r.json());
+  const ctx = document.getElementById('branchLine');
+  new Chart(ctx, { type:'line', data:{ labels:data.map(x=>x.report_date), datasets:[{label:'AM', data:data.map(x=>x.am_sales)},{label:'PM', data:data.map(x=>x.pm_sales)}] } });
+}
+loadSummary();
+</script>
+
+{% endblock %}
